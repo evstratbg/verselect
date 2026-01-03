@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
@@ -80,12 +82,12 @@ def test__host_routing__partial_match__error():
 
 
 def test__url_path_for__not_enough_params__error():
-    with pytest.raises(NoMatchFound, match='No route exists for name "api:users" and params "username".'):
+    with pytest.raises(NoMatchFound, match=re.escape('No route exists for name "api:users" and params "username".')):
         mixed_hosts_app.url_path_for("api:users", username="tom")
 
 
 def test__url_path_for__not_enough_params__error2():
-    with pytest.raises(NoMatchFound, match='No route exists for name "api" and params "path, username".'):
+    with pytest.raises(NoMatchFound, match=re.escape('No route exists for name "api" and params "path, username".')):
         mixed_hosts_app.url_path_for("api", path="hellow", username="tom")
 
 

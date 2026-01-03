@@ -11,7 +11,7 @@ def homepage():
     return Response("Hello, world", media_type="text/plain")
 
 
-@router.get("/users/{username}/{page}")
+@router.get("/users/{username}/{page}")  # noqa: FAST003
 def users_api(request: Request):
     return JSONResponse(
         {"users": [{"username": request.path_params["username"], "page": int(request.path_params["page"])}]},
@@ -23,7 +23,7 @@ def users():
     return Response("All users", media_type="text/plain")
 
 
-@router.get("/doggies/{dogname}")
+@router.get("/doggies/{dogname}")  # noqa: FAST003
 def doggies_api(request: Request):
     return JSONResponse({"doggies": [{"dogname": request.path_params["dogname"]}]})
 

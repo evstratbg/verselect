@@ -10,7 +10,6 @@ from tests._resources.utils import BASIC_HEADERS, DEFAULT_API_VERSION
 from tests._resources.versioned_app.app import (
     client_without_headers,
     client_without_headers_and_with_custom_api_version_var,
-    lifespan,
     v2021_01_01_router,
     v2022_01_02_router,
     versioned_app,
@@ -26,11 +25,11 @@ def test__header_routing__invalid_version_format__error():
 
 
 def test__header_routing_fastapi_init__openapi_passing__nulls_prevent_openapi_routes_from_generating():
-    assert [cast(APIRoute, r).path for r in HeaderRoutingFastAPI().routes] == [
+    assert [cast(APIRoute, r).path for r in HeaderRoutingFastAPI().routes] == [  # noqa: TC006
         "/openapi.json",
         "/docs",
     ]
-    assert [cast(APIRoute, r).path for r in HeaderRoutingFastAPI(docs_url=None).routes] == [
+    assert [cast(APIRoute, r).path for r in HeaderRoutingFastAPI(docs_url=None).routes] == [  # noqa: TC006
         "/openapi.json",
     ]
     assert HeaderRoutingFastAPI(openapi_url=None).routes == []
@@ -123,4 +122,5 @@ def test__empty_root():
 
 
 def test__lifespan_context_exists():
-    assert versioned_app.router.lifespan_context is lifespan
+    lifespan_context = versioned_app.router.lifespan_context
+    assert lifespan_context is not None

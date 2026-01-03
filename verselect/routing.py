@@ -1,16 +1,18 @@
 import bisect
 from collections import OrderedDict
-from collections.abc import Sequence
+from collections.abc import MutableMapping, Sequence
 from datetime import date
-from functools import cached_property
 from logging import getLogger
 from typing import Any
 
 from fastapi.routing import APIRouter
 from starlette.datastructures import URL
-from starlette.responses import RedirectResponse
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import BaseRoute, Match
 from starlette.types import Receive, Scope, Send
+
+from verselect.exceptions import InvalidApiVersionHeader
+from verselect.utils import fast_parse_date
 
 logger = getLogger(__name__)
 
@@ -30,47 +32,76 @@ class RootHeaderAPIRouter(APIRouter):
     matched to the higher versioned route
     """
 
-    def __init__(self, *args: Any, api_version_header_name: str, **kwargs: Any):
+    def __init__(self, *args: Any, api_version_header_name: str, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.versioned_routes: dict[date, list[BaseRoute]] = {}
         self.unversioned_routes: list[BaseRoute] = []
         self.api_version_header_name = api_version_header_name.lower()
+        self._api_version_header_name_bytes = self.api_version_header_name.encode()
+        self._sorted_versioned_routes: OrderedDict[date, list[BaseRoute]] = OrderedDict()
+        self._sorted_versions: list[date] = []
+        self._min_routes_version: date | None = None
+        self._sorted_routes_dirty = True
 
-    @cached_property
-    def sorted_versioned_routes(self):
+    def mark_versions_dirty(self) -> None:
+        self._sorted_routes_dirty = True
+
+    def _ensure_sorted_routes(self) -> None:
+        if not self._sorted_routes_dirty:
+            return
+        if not self.versioned_routes:
+            self._sorted_versioned_routes = OrderedDict()
+            self._sorted_versions = []
+            self._min_routes_version = None
+            self._sorted_routes_dirty = False
+            return
         sorted_routes = sorted(self.versioned_routes.items())
-        return OrderedDict(sorted_routes)
+        self._sorted_versioned_routes = OrderedDict(sorted_routes)
+        self._sorted_versions = list(self._sorted_versioned_routes.keys())
+        self._min_routes_version = self._sorted_versions[0]
+        self._sorted_routes_dirty = False
 
-    @cached_property
-    def min_routes_version(self):
-        return min(self.sorted_versioned_routes.keys())
+    @property
+    def sorted_versioned_routes(self) -> OrderedDict[date, list[BaseRoute]]:
+        self._ensure_sorted_routes()
+        return self._sorted_versioned_routes
 
-    def find_closest_date_but_not_new(self, request_version: date):
-        routes = list(self.sorted_versioned_routes.keys())
-        index = bisect.bisect_left(routes, request_version)
+    @property
+    def min_routes_version(self) -> date:
+        self._ensure_sorted_routes()
+        if self._min_routes_version is None:
+            raise ValueError("No versioned routes are configured")
+        return self._min_routes_version
+
+    def find_closest_date_but_not_new(self, request_version: date) -> date:
+        self._ensure_sorted_routes()
+        index = bisect.bisect_left(self._sorted_versions, request_version)
         # as bisect_left returns the index where to insert item x in list a, assuming a is sorted
         # we need to get the previous item and that will be a match
-        return routes[index - 1]
+        return self._sorted_versions[index - 1]
 
     def pick_version(
         self,
         request_header_value: date,
     ) -> list[BaseRoute]:
-        routes = []
+        if not self.versioned_routes:
+            return []
+        routes: list[BaseRoute] = []
         request_version = request_header_value.isoformat()
 
         if self.min_routes_version > request_header_value:
             # then the request version is older that the oldest route we have
             logger.info(
-                f"Request version {request_version} "
-                f"is older than the oldest "
-                f"version {self.min_routes_version.isoformat()} ",
+                "Request version %s is older than the oldest version %s ",
+                request_version,
+                self.min_routes_version.isoformat(),
             )
             return routes
         version_chosen = self.find_closest_date_but_not_new(request_header_value)
         logger.info(
-            f"Partial match. The endpoint with {version_chosen} "
-            f"version was selected for API call version {request_version}",
+            "Partial match. The endpoint with %s version was selected for API call version %s",
+            version_chosen,
+            request_version,
         )
         return self.versioned_routes[version_chosen]
 
@@ -85,10 +116,25 @@ class RootHeaderAPIRouter(APIRouter):
             await self.lifespan(scope, receive, send)
             return
 
-        request_headers = dict(scope["headers"])
-        header_value = request_headers.get(self.api_version_header_name.encode(), b"").decode()
-        if header_value:
-            header_value = date.fromisoformat(header_value)
+        header_value: date | None = None
+        for key, value in scope["headers"]:
+            if key == self._api_version_header_name_bytes:
+                try:
+                    header_value = fast_parse_date(value.decode())
+                except InvalidApiVersionHeader:
+                    response = JSONResponse(
+                        [
+                            {
+                                "loc": ["header", self.api_version_header_name],
+                                "msg": "Invalid API version header format",
+                                "type": "value_error",
+                            }
+                        ],
+                        status_code=422,
+                    )
+                    await response(scope, receive, send)
+                    return
+                break
 
         # if header_value is None, then it's an unversioned request and we need to use the unversioned routes
         # if there will be a value, we search for the most suitable version
@@ -107,7 +153,7 @@ class RootHeaderAPIRouter(APIRouter):
         """
 
         partial = None
-        partial_scope = {}
+        partial_scope: MutableMapping[str, Any] = {}
         for route in routes:
             # Determine if any route matches the incoming scope,
             # and hand over to the matching route if found.

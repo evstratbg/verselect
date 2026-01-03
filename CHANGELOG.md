@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 Please follow [the Keep a Changelog standard](https://keepachangelog.com/en/1.0.0/).
 
+## [0.3.0]
+
+### Added
+
+* GitHub Actions workflows for lint/test on PR and publish on main
+* Russian README and refreshed OpenAPI docs dashboard
+
+### Changed
+
+* Migrated tooling from Rye to uv and updated dependencies
+* Optimized header parsing and version route selection
+* OpenAPI endpoint now requires an explicit version query param
+
+### Fixed
+
+* Invalid API version header now returns 422 with validation-style error
+
 ## [0.2.0]
 
 ### Changed
