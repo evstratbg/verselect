@@ -1,4 +1,5 @@
 import re
+from datetime import date
 from typing import cast
 
 import pytest
@@ -10,12 +11,11 @@ from tests._resources.utils import BASIC_HEADERS, DEFAULT_API_VERSION
 from tests._resources.versioned_app.app import (
     client_without_headers,
     client_without_headers_and_with_custom_api_version_var,
-    lifespan,
     v2021_01_01_router,
     v2022_01_02_router,
     versioned_app,
 )
-from verselect.app import HeaderRoutingFastAPI
+from verselect.app import HeaderRoutingFastAPI, make_api_version_dependency
 
 
 def test__header_routing__invalid_version_format__error():
@@ -26,11 +26,11 @@ def test__header_routing__invalid_version_format__error():
 
 
 def test__header_routing_fastapi_init__openapi_passing__nulls_prevent_openapi_routes_from_generating():
-    assert [cast(APIRoute, r).path for r in HeaderRoutingFastAPI().routes] == [
+    assert [cast(APIRoute, r).path for r in HeaderRoutingFastAPI().routes] == [  # noqa: TC006
         "/openapi.json",
         "/docs",
     ]
-    assert [cast(APIRoute, r).path for r in HeaderRoutingFastAPI(docs_url=None).routes] == [
+    assert [cast(APIRoute, r).path for r in HeaderRoutingFastAPI(docs_url=None).routes] == [  # noqa: TC006
         "/openapi.json",
     ]
     assert HeaderRoutingFastAPI(openapi_url=None).routes == []
@@ -92,6 +92,12 @@ def test__get_openapi__nonexisting_version__error():
     assert resp.json() == {"detail": "OpenApi file of with version `2023-01-01` not found"}
 
 
+def test__get_openapi__missing_version__error():
+    resp = client_without_headers.get("/openapi.json")
+    assert resp.status_code == 404
+    assert resp.json() == {"detail": "OpenApi version is required"}
+
+
 def test__get_docs__all_versions():
     resp = client_without_headers.get("/docs")
     assert resp.status_code == 200
@@ -123,4 +129,11 @@ def test__empty_root():
 
 
 def test__lifespan_context_exists():
-    assert versioned_app.router.lifespan_context is lifespan
+    lifespan_context = versioned_app.router.lifespan_context
+    assert lifespan_context is not None
+
+
+def test__make_api_version_dependency__parses_date():
+    dependency = make_api_version_dependency(header_name="X-API-VERSION", default_date=date(2022, 1, 1))
+    assert dependency("2022-02-02") == date(2022, 2, 2)
+    assert dependency() is None

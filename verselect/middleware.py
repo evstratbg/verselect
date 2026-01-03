@@ -1,82 +1,83 @@
 import inspect
-from contextlib import AsyncExitStack
 from contextvars import ContextVar
 from datetime import date
-from typing import Annotated, Any, cast
+from typing import Annotated, Any
 
-from fastapi import Header, Request, Response
-from fastapi._compat import _normalize_errors
-from fastapi.dependencies.utils import get_dependant, solve_dependencies
-from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware, DispatchFunction, RequestResponseEndpoint
-from starlette.types import ASGIApp
+from fastapi import Header
+from fastapi.dependencies.models import Dependant
+from fastapi.dependencies.utils import get_dependant
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from verselect.exceptions import InvalidApiVersionHeader
+from verselect.utils import fast_parse_date
 
 
-def _get_api_version_dependency(api_version_header_name: str, version_example: str):
-    def api_version_dependency(**kwargs: Any):
+def _get_api_version_dependant(header_name: str, version_example: str) -> Dependant:
+    def api_version_dependency(**kwargs: Any) -> Any:
         return next(iter(kwargs.values()))
 
-    api_version_dependency.__signature__ = inspect.Signature(
+    api_version_dependency.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
         parameters=[
             inspect.Parameter(
-                api_version_header_name.replace("-", "_"),
+                header_name.replace("-", "_"),
                 inspect.Parameter.KEYWORD_ONLY,
                 annotation=Annotated[date, Header(examples=[version_example])],
                 default=version_example,
             ),
         ],
     )
-    return api_version_dependency
+
+    return get_dependant(
+        path="",
+        call=api_version_dependency,
+    )
 
 
-class HeaderVersioningMiddleware(BaseHTTPMiddleware):
+class HeaderVersioningMiddleware:
     def __init__(
         self,
         app: ASGIApp,
         *,
         api_version_header_name: str,
-        api_version_var: ContextVar[date] | ContextVar[date | None],
-        default_response_class: type[Response] = JSONResponse,
-        dispatch: DispatchFunction | None = None,
+        api_version_var: ContextVar[date | None],
     ) -> None:
-        super().__init__(app, dispatch)
+        self.app = app
         self.api_version_header_name = api_version_header_name
         self.api_version_var = api_version_var
-        self.default_response_class = default_response_class
-        # We use the dependant to apply fastapi's validation to the header, making validation at middleware level
-        # consistent with validation and route level.
-        self.version_header_validation_dependant = get_dependant(
-            path="",
-            call=_get_api_version_dependency(api_version_header_name, "2000-08-23"),
-        )
+        self._api_version_header_name_bytes = self.api_version_header_name.encode()
+        self.version_dependant = _get_api_version_dependant(api_version_header_name, "2000-08-23")
 
-    async def dispatch(
-        self,
-        request: Request,
-        call_next: RequestResponseEndpoint,
-    ):
-        # We handle api version at middleware level because if we try to add a Dependency to all routes, it won't work:
-        # we use this header for routing so the user will simply get a 404 if the header is invalid.
-        api_version: date | None
-        if self.api_version_header_name in request.headers:
-            async with AsyncExitStack() as async_exit_stack:
-                solved_result = await solve_dependencies(
-                    request=request,
-                    dependant=self.version_header_validation_dependant,
-                    async_exit_stack=async_exit_stack,
-                )
-            values, errors, *_ = solved_result
-            if errors:
-                return self.default_response_class(status_code=422, content=_normalize_errors(errors))
-            api_version = cast(date, values[self.api_version_header_name.replace("-", "_")])
-            self.api_version_var.set(api_version)
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        api_version_header = ""
+        header_name_bytes = self._api_version_header_name_bytes
+        for key, value in scope["headers"]:
+            if key == header_name_bytes:
+                api_version_header = value.decode()
+                break
+
+        if api_version_header:
+            try:
+                api_version_from_request_as_date = fast_parse_date(api_version_header)
+            except InvalidApiVersionHeader:
+                api_version_from_request_as_date = None
         else:
-            api_version = None
+            api_version_from_request_as_date = None
 
-        response = await call_next(request)
+        self.api_version_var.set(api_version_from_request_as_date)
 
-        if api_version is not None:
-            # We return it because we will be returning the **matched** version, not the requested one.
-            response.headers[self.api_version_header_name] = api_version.isoformat()
+        if not api_version_header:
+            await self.app(scope, receive, send)
+            return
 
-        return response
+        async def send_wrapper(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.append(self.api_version_header_name, api_version_header)
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)

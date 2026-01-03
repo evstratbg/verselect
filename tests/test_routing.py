@@ -1,3 +1,7 @@
+import re
+from collections import OrderedDict
+from datetime import date
+
 import pytest
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
@@ -6,6 +10,8 @@ from starlette.testclient import TestClient
 
 from tests._resources.app_for_testing_routing import mixed_hosts_app
 from verselect.app import HeaderRoutingFastAPI
+from verselect.middleware import _get_api_version_dependant
+from verselect.routing import RootHeaderAPIRouter
 
 
 def test__header_routing():
@@ -80,12 +86,12 @@ def test__host_routing__partial_match__error():
 
 
 def test__url_path_for__not_enough_params__error():
-    with pytest.raises(NoMatchFound, match='No route exists for name "api:users" and params "username".'):
+    with pytest.raises(NoMatchFound, match=re.escape('No route exists for name "api:users" and params "username".')):
         mixed_hosts_app.url_path_for("api:users", username="tom")
 
 
 def test__url_path_for__not_enough_params__error2():
-    with pytest.raises(NoMatchFound, match='No route exists for name "api" and params "path, username".'):
+    with pytest.raises(NoMatchFound, match=re.escape('No route exists for name "api" and params "path, username".')):
         mixed_hosts_app.url_path_for("api", path="hellow", username="tom")
 
 
@@ -132,3 +138,16 @@ def test__fewfewfew():
 
     response = client.get("/v1/doggies/tom")
     assert response.status_code == 200
+
+
+def test__routing__empty_versions_behaviour():
+    router = RootHeaderAPIRouter(api_version_header_name="X-API-VERSION")
+    assert router.sorted_versioned_routes == OrderedDict()
+    with pytest.raises(ValueError, match="No versioned routes are configured"):
+        _ = router.min_routes_version
+    assert router.pick_version(request_header_value=date(2022, 1, 1)) == []
+
+
+def test__get_api_version_dependant__call_returns_first_value():
+    dependant = _get_api_version_dependant("X-API-VERSION", "2022-01-01")
+    assert dependant.call(x_api_version="2022-01-01") == "2022-01-01"

@@ -7,130 +7,200 @@
     <title>OpenAPI Contracts</title>
     <meta name="robots" content="noindex">
 
-    <!-- Favicon -->
-    <link rel="shortcut icon" type="image/x-icon"
-      href="https://cpwebassets.codepen.io/assets/favicon/favicon-aec34940fbc1a6e787974dcd360f2c6b63348d4b1f4e06c77743096d55480f33.ico">
-    <link rel="mask-icon"
-      href="https://cpwebassets.codepen.io/assets/favicon/logo-pin-8f3771b1072e3c38bd662872f6b673a722f4b3ca2421637d5596661b4e2132cc.svg"
-      color="#111">
-    <link rel="canonical" href="https://codepen.io/faaezahmd/pen/dJeRex">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet">
 
-    <!-- Fonts -->
-    <link href="https://fonts.googleapis.com/css?family=Lato" rel="stylesheet">
-
-    <!-- Reset CSS -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/meyer-reset/2.0/reset.min.css">
-
-    <!-- Custom Styles -->
     <style>
+      :root {
+        color-scheme: light;
+        --bg: #f7f2e8;
+        --bg-accent: #f0e4d2;
+        --ink: #1f1a17;
+        --muted: #6a5f58;
+        --card: #fff7ec;
+        --stroke: #e3d4c1;
+        --accent: #e56b2a;
+        --accent-2: #2a6f6b;
+        --shadow: 0 20px 40px rgba(31, 26, 23, 0.1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
       body {
-        font-family: "Lato", sans-serif;
-        background-color: #f4f4f4;
-        color: #333;
         margin: 0;
-        padding: 0;
+        font-family: "Space Grotesk", system-ui, sans-serif;
+        color: var(--ink);
+        background: radial-gradient(circle at top left, #fff7ec 0%, var(--bg) 45%, #efe6d6 100%);
+        min-height: 100vh;
       }
 
-      .container {
-        max-width: 800px;
-        margin: 50px auto;
-        padding: 20px;
-        background-color: #fff;
-        box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-        border-radius: 5px;
+      .shell {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 48px 20px 72px;
       }
 
-      h2 {
+      .hero {
+        background: linear-gradient(120deg, var(--card), #fff);
+        border: 1px solid var(--stroke);
+        border-radius: 24px;
+        padding: 28px 32px;
+        box-shadow: var(--shadow);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .hero::after {
+        content: "";
+        position: absolute;
+        right: -120px;
+        top: -120px;
+        width: 280px;
+        height: 280px;
+        background: conic-gradient(from 180deg, var(--accent), #f6b26b, var(--accent-2), var(--accent));
+        opacity: 0.12;
+        border-radius: 50%;
+      }
+
+      .hero h1 {
+        margin: 0 0 8px;
         font-size: 32px;
-        margin: 0 0 20px;
-        text-align: center;
-        color: #3498db;
+        font-weight: 600;
+        letter-spacing: -0.02em;
       }
 
-      h2 small {
-        display: block;
-        font-size: 14px;
-        color: #555;
+      .hero p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+        line-height: 1.5;
+        max-width: 560px;
       }
 
-      .responsive-table li {
-        border-radius: 5px;
-        padding: 20px;
-        display: flex;
-        justify-content: space-between;
-        margin-bottom: 20px;
-        background-color: #ecf0f1;
-        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+      .list {
+        margin: 28px 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 14px;
       }
 
-      .responsive-table .table-header {
-        background-color: #3498db;
-        font-size: 16px;
+      .list-header,
+      .list-item {
+        display: grid;
+        grid-template-columns: 160px 1fr;
+        align-items: center;
+        gap: 16px;
+        border-radius: 16px;
+        padding: 16px 18px;
+      }
+
+      .list-header {
         text-transform: uppercase;
-        letter-spacing: 0.03em;
-        color: #fff;
+        letter-spacing: 0.08em;
+        font-size: 12px;
+        color: var(--muted);
+        border: 1px dashed var(--stroke);
+        background: transparent;
       }
 
-      .responsive-table .col-1,
-      .responsive-table .col-2 {
-        flex-basis: 50%;
-        text-align: left;
+      .list-item {
+        background: #fff;
+        border: 1px solid var(--stroke);
+        box-shadow: 0 8px 16px rgba(31, 26, 23, 0.06);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
       }
 
-      .responsive-table .col-1 {
-        font-weight: bold;
+      .list-item:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 20px rgba(31, 26, 23, 0.1);
       }
 
-      .responsive-table .col-2 a {
-        color: black;
-        /* Задаем цвет текста черным */
+      .version {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-weight: 600;
+        color: var(--accent-2);
+        font-size: 14px;
+      }
+
+      .url {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .url a {
+        color: var(--ink);
         text-decoration: none;
-        font-weight: bold;
+        font-weight: 500;
+        word-break: break-all;
       }
 
-      @media all and (max-width: 767px) {
-        .responsive-table .table-header {
+      .url a:hover {
+        color: var(--accent);
+      }
+
+      .badge {
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--bg-accent);
+        color: var(--muted);
+      }
+
+      @media (max-width: 720px) {
+        .hero {
+          padding: 24px;
+        }
+
+        .list-header,
+        .list-item {
+          grid-template-columns: 1fr;
+          gap: 6px;
+        }
+
+        .list-header {
           display: none;
         }
 
-        .responsive-table li {
-          display: block;
-        }
-
-        .responsive-table .col {
-          flex-basis: 100%;
-          display: flex;
-          padding: 10px 0;
-        }
-
-        .responsive-table .col:before {
-          color: #6C7A89;
-          padding-right: 10px;
-          content: attr(data-label);
-          flex-basis: 50%;
-          text-align: right;
+        .version {
+          font-size: 13px;
         }
       }
-
     </style>
   </head>
 
   <body>
-    <div class="container">
-      <h2>OpenAPI Contracts</h2>
-      <ul class="responsive-table">
-        <li class="table-header">
-          <div class="col col-1">Version</div>
-          <div class="col col-2">URL</div>
+    <main class="shell">
+      <section class="hero">
+        <h1>OpenAPI Contracts</h1>
+        <p>Browse every published API version and jump straight to its documentation.</p>
+      </section>
+
+      <ul class="list">
+        <li class="list-header">
+          <div>Version</div>
+          <div>URL</div>
         </li>
         {% for name, url in table.items() %}
-        <li class="table-row">
-          <div class="col col-1">{{ name }}</div>
-          <div class="col col-2"><a href="{{ url }}">{{ url }}</a></div>
+        <li class="list-item">
+          <div class="version">{{ name }}</div>
+          <div class="url">
+            <a href="{{ url }}">{{ url }}</a>
+            <span class="badge">Docs</span>
+          </div>
         </li>
         {% endfor %}
       </ul>
-    </div>
+    </main>
   </body>
 
 </html>
