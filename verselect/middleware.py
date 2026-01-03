@@ -53,14 +53,16 @@ class HeaderVersioningMiddleware:
             await self.app(scope, receive, send)
             return
 
-        api_version_from_request = ""
+        api_version_header = ""
+        header_name_bytes = self._api_version_header_name_bytes
         for key, value in scope["headers"]:
-            if key == self._api_version_header_name_bytes:
-                api_version_from_request = value.decode()
+            if key == header_name_bytes:
+                api_version_header = value.decode()
                 break
-        if api_version_from_request:
+
+        if api_version_header:
             try:
-                api_version_from_request_as_date = fast_parse_date(api_version_from_request)
+                api_version_from_request_as_date = fast_parse_date(api_version_header)
             except InvalidApiVersionHeader:
                 api_version_from_request_as_date = None
         else:
@@ -68,10 +70,14 @@ class HeaderVersioningMiddleware:
 
         self.api_version_var.set(api_version_from_request_as_date)
 
+        if not api_version_header:
+            await self.app(scope, receive, send)
+            return
+
         async def send_wrapper(message: Message) -> None:
-            if api_version_from_request and message["type"] == "http.response.start":
+            if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                headers.append(self.api_version_header_name, api_version_from_request)
+                headers.append(self.api_version_header_name, api_version_header)
             await send(message)
 
         await self.app(scope, receive, send_wrapper)

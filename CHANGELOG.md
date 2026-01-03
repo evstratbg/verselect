@@ -15,6 +15,7 @@ Please follow [the Keep a Changelog standard](https://keepachangelog.com/en/1.0.
 * Migrated tooling from Rye to uv and updated dependencies
 * Optimized header parsing and version route selection
 * OpenAPI endpoint now requires an explicit version query param
+* Middleware hot path now avoids Request construction and skips response wrapping when header is absent
 
 ### Fixed
 
